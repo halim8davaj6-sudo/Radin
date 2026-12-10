@@ -19,6 +19,7 @@ class MainActivity : AppCompatActivity() {
     private var recognizer: SpeechRecognizer? = null
     private lateinit var status: TextView
     private lateinit var result: TextView
+    private lateinit var answer: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -28,9 +29,14 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
         }
         result = TextView(this).apply {
-            textSize = 22f
+            textSize = 18f
             gravity = Gravity.CENTER
             setPadding(0, 48, 0, 0)
+        }
+        answer = TextView(this).apply {
+            textSize = 24f
+            gravity = Gravity.CENTER
+            setPadding(0, 32, 0, 0)
         }
         val button = Button(this).apply {
             text = "گوش بده"
@@ -43,6 +49,7 @@ class MainActivity : AppCompatActivity() {
             addView(status)
             addView(button)
             addView(result)
+            addView(answer)
         }
         setContentView(layout)
     }
@@ -73,6 +80,7 @@ class MainActivity : AppCompatActivity() {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fa-IR")
         }
         result.text = ""
+        answer.text = ""
         recognizer?.startListening(intent)
     }
 
@@ -104,8 +112,15 @@ class MainActivity : AppCompatActivity() {
         }
         override fun onResults(results: Bundle?) {
             val list = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+            val heard = list?.firstOrNull()
             status.text = "انجام شد"
-            result.text = list?.firstOrNull() ?: "چیزی تشخیص داده نشد"
+            if (heard == null) {
+                result.text = "چیزی تشخیص داده نشد"
+                answer.text = ""
+            } else {
+                result.text = heard
+                answer.text = CommandHandler.handle(heard)
+            }
         }
         override fun onPartialResults(partialResults: Bundle?) {}
         override fun onEvent(eventType: Int, params: Bundle?) {}
