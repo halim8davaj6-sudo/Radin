@@ -71,7 +71,6 @@ class MainActivity : AppCompatActivity() {
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
             )
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fa-IR")
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         }
         result.text = ""
         recognizer?.startListening(intent)
