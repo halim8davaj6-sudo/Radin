@@ -15,6 +15,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
+      - name: Download Persian model
+        run: |
+          curl -fL --retry 3 -o model.zip https://alphacephei.com/vosk/models/vosk-model-small-fa-0.5.zip
+          unzip -q model.zip
+          mkdir -p app/src/main/assets
+          mv vosk-model-small-fa-0.5 app/src/main/assets/model-fa
+          echo "fa-0.5" > app/src/main/assets/model-fa/uuid
       - name: Build release APK
         run: gradle assembleRelease
       - name: Sign APK
