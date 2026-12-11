@@ -140,7 +140,7 @@ class MainActivity : AppCompatActivity() {
                 answer.text = ""
             } else {
                 result.text = heard
-                val reply = CommandHandler.handle(heard)
+val reply = CommandHandler.handle(this@MainActivity, heard)
                 answer.text = reply
                 speak(reply)
             }
