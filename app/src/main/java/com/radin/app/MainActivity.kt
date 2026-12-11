@@ -133,7 +133,8 @@ class MainActivity : AppCompatActivity() {
         result.text = ""
         answer.text = ""
         try {
-            offline = SpeechService(Recognizer(m, 16000f), 16000f)
+            val words = OfflineGrammar.build(this)
+            offline = SpeechService(Recognizer(m, 16000f, words), 16000f)
             offline?.startListening(offlineListener, 8000)
             status.text = "آفلاین: در حال گوش دادن..."
         } catch (e: Exception) {
