@@ -1,4 +1,3 @@
-
 package com.radin.app
 
 import android.content.Context
@@ -156,7 +155,7 @@ object CommandHandler {
 
     private fun dial(context: Context, text: String): String {
         val number = text.filter { it in '0'..'9' }
-        if (number.length < 3) return "فعلاً فقط با شماره می‌توانم؛ شماره را بگو"
+        if (number.length < 3) return ContactCaller.call(context, text)
         context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")))
         return "شماره‌گیر باز شد: " + toFa(number)
     }
