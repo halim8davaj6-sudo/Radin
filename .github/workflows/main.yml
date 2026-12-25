@@ -22,6 +22,10 @@ jobs:
           mkdir -p app/src/main/assets
           mv vosk-model-small-fa-0.5 app/src/main/assets/model-fa
           echo "fa-0.5" > app/src/main/assets/model-fa/uuid
+      - name: Unpack images
+        run: |
+          mkdir -p app/src/main/res/drawable-nodpi
+          unzip -o radin_assets.zip -d app/src/main/res/drawable-nodpi
       - name: Build release APK
         run: gradle assembleRelease
       - name: Sign APK
@@ -43,3 +47,4 @@ jobs:
         with:
           name: radin-apk
           path: signed/radin.apk
+          retention-days: 3
