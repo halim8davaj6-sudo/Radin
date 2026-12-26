@@ -41,6 +41,12 @@ import java.util.Date
 import java.util.Locale
 import org.vosk.android.RecognitionListener as VoskListener
 
+class SquareFrame(context: android.content.Context) : FrameLayout(context) {
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(heightMeasureSpec, heightMeasureSpec)
+    }
+}
+
 class MainActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private var recognizer: SpeechRecognizer? = null
@@ -60,6 +66,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var stateView: TextView
     private lateinit var chip: TextView
     private lateinit var input: EditText
+    private lateinit var detailTitle: TextView
+    private lateinit var detailRed: TextView
+    private lateinit var detailTeal: TextView
 
     private val cText = Color.parseColor("#EAF2FF")
     private val cSub = Color.parseColor("#8FB3FF")
@@ -134,14 +143,14 @@ class MainActivity : AppCompatActivity() {
             )
         }
         val gap = dp(6)
-        root.addView(header(), lp(7f))
-        root.addView(hero(), lp(22f, gap))
-        root.addView(inputRow(), lp(6f, gap))
-        root.addView(clockCard(), lp(11f, gap))
-        root.addView(shiftCard(0), lp(8.5f, gap))
-        root.addView(shiftCard(1), lp(8.5f, gap))
-        root.addView(tiles(), lp(17f, gap))
-        root.addView(nav(), lp(9f, gap))
+        root.addView(header(), lp(6.5f))
+        root.addView(hero(), lp(18f, gap))
+        root.addView(inputRow(), lp(5.5f, gap))
+        root.addView(clockCard(), lp(17f, gap))
+        root.addView(shiftCard(0), lp(8f, gap))
+        root.addView(shiftCard(1), lp(8f, gap))
+        root.addView(tiles(), lp(15f, gap))
+        root.addView(nav(), lp(8.5f, gap))
         return root
     }
 
@@ -202,16 +211,9 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(14), dp(14), dp(14), dp(14))
             setOnClickListener { startListening() }
         }
-        val robotBox = FrameLayout(this).apply {
+        val robotBox = SquareFrame(this).apply {
             addView(ring, FrameLayout.LayoutParams(-1, -1).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) })
             addView(robot, FrameLayout.LayoutParams(-1, -1))
-            addOnLayoutChangeListener { v, _, t, _, b, _, _, _, _ ->
-                val h = b - t
-                if (h > 0 && v.layoutParams.width != h) {
-                    v.layoutParams.width = h
-                    v.requestLayout()
-                }
-            }
         }
         bubbleTitle = label("سلام!", 15f, cText, true)
         bubbleBody = label(greeting(), 12f, cSub)
@@ -227,7 +229,7 @@ class MainActivity : AppCompatActivity() {
         }
         return LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(robotBox, LinearLayout.LayoutParams(dp(120), -1))
+            addView(robotBox, LinearLayout.LayoutParams(-2, -1))
             addView(bubble, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
         }
     }
@@ -263,6 +265,21 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun showDay(key: String, title: String) {
+        detailTitle.text = title
+        detailRed.text = dayLine(0, key)
+        detailTeal.text = dayLine(1, key)
+    }
+
+    private fun dayLine(place: Int, key: String): String {
+        val name = if (place == 0) "۱۱۵" else "درمانگاه"
+        val s = ShiftStore.get(this, key, place) ?: return "$name: ندارد"
+        val d = ShiftStore.describe(place, s.first)
+        var line = "$name: ${s.first}" + (if (d.isEmpty()) "" else " — $d")
+        if (s.second.isNotBlank()) line += " | همکار: ${s.second}"
+        return line
+    }
+
     private fun clockCard(): View {
         val clock = TextClock(this).apply {
             format12Hour = "HH:mm"
@@ -272,17 +289,34 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
         }
         val names = listOf("ش", "ی", "د", "س", "چ", "پ", "ج")
+        val fullNames = listOf("شنبه", "یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه")
         val todayKey = ShiftStore.key(ShiftStore.today())
         val c = ShiftStore.today()
         c.add(Calendar.DATE, -(c.get(Calendar.DAY_OF_WEEK) % 7))
+        detailTitle = label("", 10.5f, cAccent, true)
+        detailRed = label("", 10.5f, Color.parseColor("#FF9C9C")).apply { maxLines = 2 }
+        detailTeal = label("", 10.5f, Color.parseColor("#7FE6C4")).apply { maxLines = 2 }
         val week = LinearLayout(this)
         for (i in 0..6) {
             val key = ShiftStore.key(c)
             val dayNum = c.get(Calendar.DAY_OF_MONTH)
-            val dots = LinearLayout(this).apply {
-                gravity = Gravity.CENTER
-                if (ShiftStore.get(this@MainActivity, key, 0) != null) addView(dot("#FF6B6B"))
-                if (ShiftStore.get(this@MainActivity, key, 1) != null) addView(dot("#2FD3A5"))
+            val title = (if (key == todayKey) "امروز، " else "") + fullNames[i] + " " +
+                ShiftStore.fa(dayNum) + " " + ShiftStore.months[c.get(Calendar.MONTH)]
+            val codes = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                ShiftStore.get(this@MainActivity, key, 0)?.let {
+                    addView(label(it.first, 9f, Color.parseColor("#FF8A8A"), true).apply {
+                        gravity = Gravity.CENTER
+                        maxLines = 1
+                    })
+                }
+                ShiftStore.get(this@MainActivity, key, 1)?.let {
+                    addView(label(it.first, 9f, Color.parseColor("#5FE0BC"), true).apply {
+                        gravity = Gravity.CENTER
+                        maxLines = 1
+                    })
+                }
             }
             val num = label(ShiftStore.fa(dayNum), 13f).apply {
                 gravity = Gravity.CENTER
@@ -291,20 +325,34 @@ class MainActivity : AppCompatActivity() {
             }
             val col = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
                 addView(label(names[i], 10f, if (i == 6) Color.parseColor("#FF8A8A") else cSub))
                 addView(num, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
-                addView(dots, LinearLayout.LayoutParams(-1, dp(8)))
+                addView(codes, LinearLayout.LayoutParams(-1, -2))
+                setOnClickListener { showDay(key, title) }
             }
             week.addView(col, LinearLayout.LayoutParams(0, -1, 1f))
             c.add(Calendar.DATE, 1)
         }
-        return LinearLayout(this).apply {
+        val top = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            background = shape("#8C10246C", "#5AAAFF")
-            setPadding(dp(10), dp(4), dp(10), dp(4))
             addView(clock, LinearLayout.LayoutParams(dp(84), -2))
             addView(week, LinearLayout.LayoutParams(0, -1, 1f))
+        }
+        val detail = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(4), dp(2), dp(4), 0)
+            addView(detailTitle)
+            addView(detailRed)
+            addView(detailTeal)
+        }
+        showDay(todayKey, "امروز، " + ShiftStore.titleOf(ShiftStore.today()))
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = shape("#8C10246C", "#5AAAFF")
+            setPadding(dp(10), dp(4), dp(10), dp(6))
+            addView(top, LinearLayout.LayoutParams(-1, 0, 1.5f))
+            addView(detail, LinearLayout.LayoutParams(-1, 0, 1f))
         }
     }
 
@@ -343,7 +391,7 @@ class MainActivity : AppCompatActivity() {
             addView(name, LinearLayout.LayoutParams(dp(62), -2))
             addView(col("شیفت امروز", now), LinearLayout.LayoutParams(0, -2, 1f))
             addView(col("شیفت بعدی", next), LinearLayout.LayoutParams(0, -2, 1.3f))
-            setOnClickListener { startActivity(Intent(this@MainActivity, ShiftActivity::class.java)) }
+            setOnClickListener { startActivity(Intent(this@MainActivity, ShiftActivity::class.java).putExtra("place", place)) }
         }
     }
 
