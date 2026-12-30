@@ -9,6 +9,8 @@ import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.view.Gravity
 import android.view.KeyEvent
@@ -33,6 +35,8 @@ private fun toFaDigits(s: String): String {
 // ---------------- کنترل موسیقی و صدا ----------------
 
 object MusicControl {
+
+    private const val MI_MUSIC = "com.miui.player"
 
     private val stopWords = setOf(
         "آهنگ", "موزیک", "موسیقی", "پخش", "کن", "را", "رو", "لطفا", "لطفاً",
@@ -107,25 +111,41 @@ object MusicControl {
     private fun play(context: Context, am: AudioManager, t: String): String {
         val name = t.split(" ").filter { it.isNotBlank() && it !in stopWords }
             .joinToString(" ").trim()
+
         if (name.isEmpty()) {
+            val launch = context.packageManager.getLaunchIntentForPackage(MI_MUSIC)
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(launch)
+                Handler(Looper.getMainLooper()).postDelayed({
+                    key(am, KeyEvent.KEYCODE_MEDIA_PLAY)
+                }, 1500)
+                return "برنامه‌ی موسیقی باز شد، پخش شروع می‌شود"
+            }
             key(am, KeyEvent.KEYCODE_MEDIA_PLAY)
             return "پخش شروع شد"
         }
+
+        val search = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).apply {
+            putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
+            putExtra(SearchManager.QUERY, name)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
         return try {
-            val intent = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).apply {
-                putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
-                putExtra(SearchManager.QUERY, name)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
+            context.startActivity(Intent(search).setPackage(MI_MUSIC))
             "دارم «$name» را پخش می‌کنم"
         } catch (e: ActivityNotFoundException) {
-            val web = Intent(
-                Intent.ACTION_VIEW,
-                Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(name))
-            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(web)
-            "«$name» را در یوتیوب جستجو کردم"
+            try {
+                context.startActivity(search)
+                "دارم «$name» را پخش می‌کنم"
+            } catch (e2: ActivityNotFoundException) {
+                val web = Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(name))
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(web)
+                "«$name» را در یوتیوب جستجو کردم"
+            }
         }
     }
 
