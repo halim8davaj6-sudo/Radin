@@ -46,6 +46,7 @@ object CommandHandler {
             when {
                 NotesStore.isNoteCommand(text) -> NotesStore.handle(context, text, raw)
                 MusicControl.isMusicCommand(text) -> MusicControl.handle(context, text)
+                text.contains("شیفت") -> shiftAnswer(context, text)
                 text.contains("چراغ قوه") || text.contains("فلش") ->
                     torch(context, !text.contains("خاموش"))
                 text.contains("تایمر") -> timer(context, text)
@@ -62,6 +63,60 @@ object CommandHandler {
         } catch (e: Exception) {
             "نتوانستم این کار را انجام دهم: ${e.javaClass.simpleName}"
         }
+    }
+
+    // ---------- جواب به سؤال‌های شیفت ----------
+
+    private fun shiftAnswer(context: Context, text: String): String {
+        val only = when {
+            text.contains("درمانگاه") || text.contains("کلینیک") -> 1
+            text.contains("115") || text.contains("اورژانس") -> 0
+            else -> -1
+        }
+        val places = if (only >= 0) listOf(only) else listOf(0, 1)
+        val names = listOf("۱۱۵", "درمانگاه")
+
+        if (text.contains("بعدی")) {
+            return places.joinToString(" | ") { p ->
+                "شیفت بعدی " + names[p] + ": " + ShiftStore.next(context, p)
+            }
+        }
+
+        if (text.contains("هفته")) {
+            val c = ShiftStore.today()
+            c.add(Calendar.DATE, -(c.get(Calendar.DAY_OF_WEEK) % 7))
+            val counts = IntArray(2)
+            for (i in 0..6) {
+                val key = ShiftStore.key(c)
+                for (p in 0..1) {
+                    if (ShiftStore.get(context, key, p) != null) counts[p]++
+                }
+                c.add(Calendar.DATE, 1)
+            }
+            return "این هفته: " + places.joinToString("، ") { p ->
+                names[p] + " " + toFa(counts[p].toString()) + " شیفت"
+            }
+        }
+
+        val (offset, dayName) = when {
+            text.contains("پس فردا") || text.contains("پسفردا") -> Pair(2, "پس‌فردا")
+            text.contains("فردا") -> Pair(1, "فردا")
+            text.contains("دیروز") -> Pair(-1, "دیروز")
+            else -> Pair(0, "امروز")
+        }
+        val c = ShiftStore.today()
+        c.add(Calendar.DATE, offset)
+        val key = ShiftStore.key(c)
+        val lines = places.map { p ->
+            val s = ShiftStore.get(context, key, p)
+            if (s == null) {
+                names[p] + ": شیفت نداری"
+            } else {
+                val d = ShiftStore.describe(p, s.first)
+                names[p] + ": " + s.first + (if (d.isEmpty()) "" else " — $d")
+            }
+        }
+        return dayName + " (" + ShiftStore.titleOf(c) + ") " + lines.joinToString(" | ")
     }
 
     private fun torch(context: Context, on: Boolean): String {
