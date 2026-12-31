@@ -37,12 +37,17 @@ private fun toFaDigits(s: String): String {
 object MusicControl {
 
     private const val MI_MUSIC = "com.miui.player"
+    private const val SPOTIFY = "com.spotify.music"
+    private const val BEEP = "com.beep.tunes"
 
     private val stopWords = setOf(
         "آهنگ", "موزیک", "موسیقی", "پخش", "کن", "را", "رو", "لطفا", "لطفاً",
         "بزن", "بذار", "بزار", "بگذار", "از", "برام", "برایم", "یه", "یک",
-        "آهنگی", "پلی"
+        "آهنگی", "پلی", "پیدا", "آنلاین", "اینترنت", "اینترنتی", "گوگل",
+        "اسپاتیفای", "یوتیوب", "بیپ", "تونز", "بیپتونز", "ذخیره", "دانلود", "و"
     )
+
+    private val onlineWords = listOf("پیدا", "آنلاین", "اینترنت", "گوگل")
 
     fun isMusicCommand(t: String): Boolean {
         if (t.contains("آهنگ") || t.contains("موزیک") || t.contains("موسیقی") ||
@@ -108,9 +113,44 @@ object MusicControl {
         }
     }
 
+    private fun isInstalled(context: Context, pkg: String): Boolean =
+        context.packageManager.getLaunchIntentForPackage(pkg) != null
+
+    private fun searchIn(context: Context, pkg: String, name: String): Boolean {
+        val intent = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).apply {
+            putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
+            putExtra(SearchManager.QUERY, name)
+            setPackage(pkg)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            context.startActivity(intent)
+            true
+        } catch (e: ActivityNotFoundException) {
+            false
+        }
+    }
+
+    private fun youtube(context: Context, name: String): String {
+        val web = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(name))
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(web)
+        return "«$name» را در یوتیوب جستجو کردم، آهنگ را از نتایج انتخاب کن"
+    }
+
     private fun play(context: Context, am: AudioManager, t: String): String {
         val name = t.split(" ").filter { it.isNotBlank() && it !in stopWords }
             .joinToString(" ").trim()
+        val note = if (t.contains("ذخیره") || t.contains("دانلود"))
+            "ذخیره‌ی آهنگ را انجام نمی‌دهم. " else ""
+
+        val wantsSpotify = t.contains("اسپاتیفای")
+        val wantsYoutube = t.contains("یوتیوب")
+        val wantsBeep = t.contains("بیپ تونز") || t.contains("بیپتونز")
+        val wantsOnline = wantsSpotify || wantsYoutube || wantsBeep ||
+            onlineWords.any { t.contains(it) }
 
         if (name.isEmpty()) {
             val launch = context.packageManager.getLaunchIntentForPackage(MI_MUSIC)
@@ -120,32 +160,46 @@ object MusicControl {
                 Handler(Looper.getMainLooper()).postDelayed({
                     key(am, KeyEvent.KEYCODE_MEDIA_PLAY)
                 }, 1500)
-                return "برنامه‌ی موسیقی باز شد، پخش شروع می‌شود"
+                return note + "برنامه‌ی موسیقی باز شد، پخش شروع می‌شود"
             }
             key(am, KeyEvent.KEYCODE_MEDIA_PLAY)
-            return "پخش شروع شد"
+            return note + "پخش شروع شد"
         }
 
+        if (wantsOnline) {
+            if (wantsYoutube) return note + youtube(context, name)
+            val pkg = when {
+                wantsBeep -> BEEP
+                wantsSpotify -> SPOTIFY
+                isInstalled(context, SPOTIFY) -> SPOTIFY
+                else -> null
+            }
+            if (pkg == null) return note + youtube(context, name)
+            if (searchIn(context, pkg, name)) {
+                return note + "دارم «$name» را آنلاین پخش می‌کنم"
+            }
+            val launch = context.packageManager.getLaunchIntentForPackage(pkg)
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(launch)
+                return note + "برنامه باز شد، «$name» را داخلش جستجو کن"
+            }
+            return note + youtube(context, name)
+        }
+
+        if (searchIn(context, MI_MUSIC, name)) {
+            return note + "دارم «$name» را از آهنگ‌های گوشی پخش می‌کنم"
+        }
         val search = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).apply {
             putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
             putExtra(SearchManager.QUERY, name)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         return try {
-            context.startActivity(Intent(search).setPackage(MI_MUSIC))
-            "دارم «$name» را پخش می‌کنم"
+            context.startActivity(search)
+            note + "دارم «$name» را پخش می‌کنم"
         } catch (e: ActivityNotFoundException) {
-            try {
-                context.startActivity(search)
-                "دارم «$name» را پخش می‌کنم"
-            } catch (e2: ActivityNotFoundException) {
-                val web = Intent(
-                    Intent.ACTION_VIEW,
-                    Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(name))
-                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(web)
-                "«$name» را در یوتیوب جستجو کردم"
-            }
+            note + youtube(context, name)
         }
     }
 
