@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -23,6 +24,7 @@ class MainActivity : UiBase() {
     private var state = "idle"
     private var ringAnim: ObjectAnimator? = null
     private var firstResume = true
+    private var conversation = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,6 +65,7 @@ class MainActivity : UiBase() {
         val gap = dp(6)
         root.addView(header(), lp(6.5f))
         root.addView(hero(), lp(18f, gap))
+        robot.setOnClickListener { onAvatarTap() }
         root.addView(inputRow(), lp(5.5f, gap))
         root.addView(clockCard(), lp(17f, gap))
         root.addView(shiftCard(0), lp(8f, gap))
@@ -186,6 +189,37 @@ class MainActivity : UiBase() {
         ring.scaleY = 1f
     }
 
+    // ---------- گفتگوی پیوسته ----------
+
+    private fun onAvatarTap() {
+        if (!conversation) {
+            conversation = true
+            stateView.text = "گفتگو روشن شد. برای پایان بگو «خداحافظ»"
+            startListening()
+        } else if (state == "idle") {
+            startListening()
+        } else {
+            conversation = false
+            tts?.stop()
+            stopOffline()
+            recognizer?.cancel()
+            setState("idle")
+            stateView.text = "گفتگو تمام شد. برای صحبت، روی رادین بزن"
+        }
+    }
+
+    private fun afterSpeech() {
+        if (state == "speak") {
+            setState("idle")
+            stateView.text = "برای صحبت، روی رادین بزن"
+        }
+        if (conversation) {
+            handler.postDelayed({
+                if (conversation && state == "idle") startListening()
+            }, 500)
+        }
+    }
+
     // ---------- دستور و جواب ----------
 
     override fun submitText() {
@@ -198,20 +232,30 @@ class MainActivity : UiBase() {
     override fun respond(heard: String, mode: String) {
         chip.text = mode
         bubbleTitle.text = "شنیدم: $heard"
-        val reply = CommandHandler.handle(this, heard)
+        val bye = conversation && (heard.contains("خداحافظ") || heard.contains("خدا حافظ"))
+        val reply = if (bye) "خداحافظ" else CommandHandler.handle(this, heard)
+        if (bye) conversation = false
         bubbleBody.text = reply
         stateView.text = "دارم جواب می‌دهم..."
         setState("speak")
-        if (ttsReady) tts?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "radin")
-        handler.postDelayed({
-            if (state == "speak") {
-                setState("idle")
-                stateView.text = "برای صحبت، روی رادین بزن"
-            }
-        }, 3000)
+        if (ttsReady) {
+            tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {}
+                override fun onDone(utteranceId: String?) {
+                    runOnUiThread { afterSpeech() }
+                }
+                override fun onError(utteranceId: String?) {
+                    runOnUiThread { afterSpeech() }
+                }
+            })
+            tts?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "radin")
+        } else {
+            handler.postDelayed({ afterSpeech() }, 3000)
+        }
     }
 
     override fun onDestroy() {
+        conversation = false
         handler.removeCallbacksAndMessages(null)
         ringAnim?.cancel()
         releaseVoice()
