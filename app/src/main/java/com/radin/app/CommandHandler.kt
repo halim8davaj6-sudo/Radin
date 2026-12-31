@@ -40,6 +40,30 @@ object CommandHandler {
         "گالری" to "gallery", "ماشین حساب" to "calculator"
     )
 
+    // معنی کدهای شیفت: اورژانس ۱۱۵ (محل صفر)
+    private val emergencyCodes = mapOf(
+        "DE" to "صبح و عصر",
+        "N" to "شب",
+        "D" to "صبح",
+        "E" to "عصر",
+        "EN" to "عصر و شب",
+        "ND" to "شب و صبح",
+        "S" to "مرخصی استعلاجی",
+        "م" to "مرخصی استحقاقی"
+    )
+
+    // معنی کدهای شیفت: درمانگاه (محل یک)
+    private val clinicCodes = mapOf(
+        "ME" to "صبح و عصر",
+        "M" to "صبح",
+        "E" to "عصر",
+        "N" to "شب",
+        "EN" to "عصر و شب",
+        "NM" to "شب و صبح",
+        "H" to "مرخصی استحقاقی",
+        "S" to "مرخصی استعلاجی"
+    )
+
     fun handle(context: Context, raw: String): String {
         val text = normalize(raw)
         return try {
@@ -67,6 +91,19 @@ object CommandHandler {
 
     // ---------- جواب به سؤال‌های شیفت ----------
 
+    private fun cleanCode(code: String): String =
+        code.trim().uppercase(Locale.US)
+            .replace(".", "").replace(" ", "").replace("\u200c", "")
+
+    // معنی کد شیفت به فارسی، بدون ساعت ورود و خروج
+    private fun shiftWords(place: Int, code: String): String {
+        val map = if (place == 0) emergencyCodes else clinicCodes
+        return map[cleanCode(code)] ?: code
+    }
+
+    private fun isLeave(place: Int, code: String): Boolean =
+        shiftWords(place, code).contains("مرخصی")
+
     private fun shiftAnswer(context: Context, text: String): String {
         val only = when {
             text.contains("درمانگاه") || text.contains("کلینیک") -> 1
@@ -78,7 +115,7 @@ object CommandHandler {
 
         if (text.contains("بعدی")) {
             return places.joinToString(" | ") { p ->
-                "شیفت بعدی " + names[p] + ": " + ShiftStore.next(context, p)
+                "شیفت بعدی " + names[p] + ": " + nextShift(context, p)
             }
         }
 
@@ -89,7 +126,8 @@ object CommandHandler {
             for (i in 0..6) {
                 val key = ShiftStore.key(c)
                 for (p in 0..1) {
-                    if (ShiftStore.get(context, key, p) != null) counts[p]++
+                    val s = ShiftStore.get(context, key, p)
+                    if (s != null && !isLeave(p, s.first)) counts[p]++
                 }
                 c.add(Calendar.DATE, 1)
             }
@@ -109,14 +147,27 @@ object CommandHandler {
         val key = ShiftStore.key(c)
         val lines = places.map { p ->
             val s = ShiftStore.get(context, key, p)
-            if (s == null) {
-                names[p] + ": شیفت نداری"
-            } else {
-                val d = ShiftStore.describe(p, s.first)
-                names[p] + ": " + s.first + (if (d.isEmpty()) "" else " — $d")
-            }
+            if (s == null) names[p] + ": شیفت نداری"
+            else names[p] + ": " + shiftWords(p, s.first)
         }
-        return dayName + " (" + ShiftStore.titleOf(c) + ") " + lines.joinToString(" | ")
+        return dayName + " " + lines.joinToString(" | ")
+    }
+
+    // نزدیک‌ترین شیفت بعد از امروز (مرخصی شیفت حساب نمی‌شود)
+    private fun nextShift(context: Context, place: Int): String {
+        val c = ShiftStore.today()
+        for (i in 1..60) {
+            c.add(Calendar.DATE, 1)
+            val s = ShiftStore.get(context, ShiftStore.key(c), place) ?: continue
+            if (isLeave(place, s.first)) continue
+            val day = when (i) {
+                1 -> "فردا"
+                2 -> "پس‌فردا"
+                else -> ShiftStore.titleOf(c)
+            }
+            return day + "، " + shiftWords(place, s.first)
+        }
+        return "تا شصت روز آینده شیفتی ثبت نشده"
     }
 
     private fun torch(context: Context, on: Boolean): String {
