@@ -1,9 +1,13 @@
 package com.radin.app
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -26,12 +30,60 @@ abstract class VoiceBase : AppCompatActivity() {
     var model: Model? = null
     var offline: SpeechService? = null
 
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private val mutedStreams = mutableListOf<Int>()
+    private val unmuteTask = Runnable { unmuteBeep() }
+
     abstract fun respond(heard: String, mode: String)
     abstract fun setState(s: String)
     abstract fun status(text: String)
 
     // وقتی گوش دادن بدون شنیدن چیزی تمام شد صدا زده می‌شود
     open fun onListenEnded() {}
+
+    // اگر درست باشد، وقتی گوگل زود قطع کرد بی‌صدا دوباره گوش می‌دهد
+    open fun shouldRestartQuietly(): Boolean = false
+
+    // ---------- بی‌صدا کردن بوق تشخیص گفتار ----------
+
+    fun muteBeep() {
+        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        for (s in listOf(AudioManager.STREAM_NOTIFICATION, AudioManager.STREAM_SYSTEM)) {
+            try {
+                if (!am.isStreamMute(s)) {
+                    am.adjustStreamVolume(s, AudioManager.ADJUST_MUTE, 0)
+                    if (s !in mutedStreams) mutedStreams.add(s)
+                }
+            } catch (e: Exception) {
+            }
+        }
+        uiHandler.removeCallbacks(unmuteTask)
+        uiHandler.postDelayed(unmuteTask, 20000)
+    }
+
+    fun unmuteBeep() {
+        uiHandler.removeCallbacks(unmuteTask)
+        if (mutedStreams.isEmpty()) return
+        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        for (s in mutedStreams) {
+            try {
+                am.adjustStreamVolume(s, AudioManager.ADJUST_UNMUTE, 0)
+            } catch (e: Exception) {
+            }
+        }
+        mutedStreams.clear()
+    }
+
+    fun unmuteBeepSoon() {
+        uiHandler.postDelayed({ unmuteBeep() }, 600)
+    }
+
+    override fun onPause() {
+        unmuteBeep()
+        super.onPause()
+    }
+
+    // ---------- راه‌اندازی ----------
 
     fun initVoice() {
         tts = TextToSpeech(this) { code ->
@@ -47,6 +99,8 @@ abstract class VoiceBase : AppCompatActivity() {
     }
 
     fun releaseVoice() {
+        uiHandler.removeCallbacksAndMessages(null)
+        unmuteBeep()
         stopOffline()
         recognizer?.destroy()
         tts?.stop()
@@ -97,6 +151,7 @@ abstract class VoiceBase : AppCompatActivity() {
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L)
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 4000L)
         }
+        muteBeep()
         recognizer?.startListening(intent)
     }
 
@@ -144,6 +199,10 @@ abstract class VoiceBase : AppCompatActivity() {
         }
         override fun onTimeout() {
             stopOffline()
+            if (shouldRestartQuietly()) {
+                uiHandler.postDelayed({ startOffline() }, 250)
+                return
+            }
             setState("idle")
             status("چیزی نشنیدم")
             onListenEnded()
@@ -164,23 +223,37 @@ abstract class VoiceBase : AppCompatActivity() {
         override fun onError(error: Int) {
             // خطاهای شبکه و سرور: خودکار برو سراغ آفلاین
             if (error == 1 || error == 2 || error == 4) {
+                unmuteBeep()
                 startOffline()
-            } else {
-                setState("idle")
-                val silent = error == 6 || error == 7
-                status(if (silent) "چیزی نشنیدم" else "خطا در تشخیص گفتار (کد $error)")
-                if (silent) onListenEnded()
+                return
             }
+            val silent = error == 6 || error == 7
+            if ((silent || error == 8) && shouldRestartQuietly()) {
+                uiHandler.postDelayed({ startListening() }, 300)
+                return
+            }
+            unmuteBeep()
+            setState("idle")
+            status(if (silent) "چیزی نشنیدم" else "خطا در تشخیص گفتار (کد $error)")
+            if (silent) onListenEnded()
         }
         override fun onResults(results: Bundle?) {
             val heard = results
                 ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull()
             if (heard == null) {
+                if (shouldRestartQuietly()) {
+                    uiHandler.postDelayed({ startListening() }, 300)
+                    return
+                }
+                unmuteBeep()
                 setState("idle")
                 status("چیزی تشخیص داده نشد")
                 onListenEnded()
-            } else respond(heard, "آنلاین")
+            } else {
+                unmuteBeep()
+                respond(heard, "آنلاین")
+            }
         }
         override fun onPartialResults(partialResults: Bundle?) {}
         override fun onEvent(eventType: Int, params: Bundle?) {}
