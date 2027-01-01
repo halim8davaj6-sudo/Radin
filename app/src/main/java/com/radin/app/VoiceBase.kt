@@ -30,6 +30,9 @@ abstract class VoiceBase : AppCompatActivity() {
     abstract fun setState(s: String)
     abstract fun status(text: String)
 
+    // وقتی گوش دادن بدون شنیدن چیزی تمام شد صدا زده می‌شود
+    open fun onListenEnded() {}
+
     fun initVoice() {
         tts = TextToSpeech(this) { code ->
             if (code == TextToSpeech.SUCCESS) {
@@ -90,6 +93,9 @@ abstract class VoiceBase : AppCompatActivity() {
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
             )
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fa-IR")
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 4000L)
         }
         recognizer?.startListening(intent)
     }
@@ -106,7 +112,7 @@ abstract class VoiceBase : AppCompatActivity() {
         try {
             val words = OfflineGrammar.build(this)
             offline = SpeechService(Recognizer(m, 16000f, words), 16000f)
-            offline?.startListening(offlineListener, 8000)
+            offline?.startListening(offlineListener, 10000)
             setState("listen")
             status("آفلاین: در حال گوش دادن...")
         } catch (e: Exception) {
@@ -140,6 +146,7 @@ abstract class VoiceBase : AppCompatActivity() {
             stopOffline()
             setState("idle")
             status("چیزی نشنیدم")
+            onListenEnded()
         }
     }
 
@@ -160,7 +167,9 @@ abstract class VoiceBase : AppCompatActivity() {
                 startOffline()
             } else {
                 setState("idle")
-                status(if (error == 6 || error == 7) "چیزی نشنیدم" else "خطا در تشخیص گفتار (کد $error)")
+                val silent = error == 6 || error == 7
+                status(if (silent) "چیزی نشنیدم" else "خطا در تشخیص گفتار (کد $error)")
+                if (silent) onListenEnded()
             }
         }
         override fun onResults(results: Bundle?) {
@@ -170,6 +179,7 @@ abstract class VoiceBase : AppCompatActivity() {
             if (heard == null) {
                 setState("idle")
                 status("چیزی تشخیص داده نشد")
+                onListenEnded()
             } else respond(heard, "آنلاین")
         }
         override fun onPartialResults(partialResults: Bundle?) {}
