@@ -23,6 +23,7 @@ class WelcomeActivity : VoiceBase() {
     private var frameError: String? = null
 
     private lateinit var avatar: AvatarView
+    private lateinit var orb: OrbView
     private lateinit var stateText: TextView
     private lateinit var heardText: TextView
     private lateinit var replyText: TextView
@@ -101,7 +102,7 @@ class WelcomeActivity : VoiceBase() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setPadding(dp(16), dp(28), dp(16), dp(22))
+            setPadding(dp(16), dp(28), dp(16), dp(18))
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(
@@ -115,7 +116,9 @@ class WelcomeActivity : VoiceBase() {
 
         avatar = AvatarView(this, loadFrames())
         avatar.setOnClickListener { toggleConversation() }
-        root.addView(avatar, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(avatar, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+            setMargins(-dp(16), 0, -dp(16), 0)
+        })
 
         stateText = label("برای صحبت، روی میکروفون بزن", 13f, cAccent)
         root.addView(stateText)
@@ -135,9 +138,15 @@ class WelcomeActivity : VoiceBase() {
         }
         root.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
 
-        shiftText = label("", 12f, cSub).apply { setPadding(0, dp(10), 0, dp(10)) }
+        shiftText = label("", 12f, cSub).apply { setPadding(0, dp(10), 0, dp(6)) }
         root.addView(shiftText)
 
+        orb = OrbView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(112), dp(112)).apply {
+                setMargins(dp(8), 0, dp(8), 0)
+            }
+            setOnClickListener { toggleConversation() }
+        }
         val row = LinearLayout(this).apply {
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             gravity = Gravity.CENTER
@@ -145,7 +154,7 @@ class WelcomeActivity : VoiceBase() {
                 endConversation()
                 startActivity(Intent(this@WelcomeActivity, MainActivity::class.java))
             })
-            addView(circle(84, "#0E3A6B", "#27F0EA", "🎙", 30f) { toggleConversation() })
+            addView(orb)
             addView(circle(56, "#7A1F2B", "#FF6B6B", "✕", 20f) { endConversation() })
         }
         root.addView(row)
@@ -157,11 +166,15 @@ class WelcomeActivity : VoiceBase() {
     override fun setState(s: String) {
         state = s
         avatar.mode = s
+        orb.mode = s
     }
 
     override fun status(text: String) {
         stateText.text = text
-        if (text.contains("پردازش")) avatar.mode = "think"
+        if (text.contains("پردازش")) {
+            avatar.mode = "think"
+            orb.mode = "think"
+        }
     }
 
     private val blinkTask = object : Runnable {
