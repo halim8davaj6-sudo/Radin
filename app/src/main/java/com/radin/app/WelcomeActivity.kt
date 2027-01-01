@@ -20,6 +20,7 @@ class WelcomeActivity : VoiceBase() {
     private val handler = Handler(Looper.getMainLooper())
     private var state = "idle"
     private var conversation = false
+    private var silentTries = 0
     private var frameError: String? = null
 
     private lateinit var avatar: AvatarView
@@ -192,9 +193,11 @@ class WelcomeActivity : VoiceBase() {
     private fun toggleConversation() {
         if (!conversation) {
             conversation = true
+            silentTries = 0
             stateText.text = "گفتگو روشن شد؛ برای پایان بگو «خداحافظ»"
             startListening()
         } else if (state == "idle") {
+            silentTries = 0
             startListening()
         } else {
             endConversation()
@@ -210,6 +213,20 @@ class WelcomeActivity : VoiceBase() {
         stateText.text = "برای صحبت، روی میکروفون بزن"
     }
 
+    // اگر در گفتگو چیزی نشنید، تا سه بار دوباره گوش می‌دهد
+    override fun onListenEnded() {
+        if (!conversation) return
+        silentTries++
+        if (silentTries >= 3) {
+            endConversation()
+            stateText.text = "چیزی نشنیدم؛ گفتگو تمام شد. برای ادامه روی میکروفون بزن"
+        } else {
+            handler.postDelayed({
+                if (conversation && state == "idle") startListening()
+            }, 600)
+        }
+    }
+
     private fun afterSpeech() {
         if (state == "speak") {
             setState("idle")
@@ -223,6 +240,7 @@ class WelcomeActivity : VoiceBase() {
     }
 
     override fun respond(heard: String, mode: String) {
+        silentTries = 0
         heardText.text = "شنیدم: $heard"
         val bye = conversation && (heard.contains("خداحافظ") || heard.contains("خدا حافظ"))
         val reply = if (bye) "خداحافظ" else CommandHandler.handle(this, heard)
